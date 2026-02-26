@@ -1,0 +1,920 @@
+================================================================================
+COMA_AI PROJECT MEMORY LOG
+================================================================================
+
+Last Updated: 2026-01-28
+
+================================================================================
+PROJECT OVERVIEW
+================================================================================
+
+PROJECT NAME: COMA (Cost Optimization & Monitoring Analyst)
+OBJECTIVE: Build a conversational Snowflake cost and usage analyst using 
+           Cortex Analyst/Agent with semantic views over ORGANIZATION_USAGE data
+
+CLIENT/STAKEHOLDER: Commonwealth (Internal Initiative - Goal 4)
+
+KEY DELIVERABLE: Natural language interface for querying Snowflake cost data
+                 across the organization with business unit grouping
+
+================================================================================
+CURRENT STATE (AS-IS)
+================================================================================
+
+- ORGANIZATION_USAGE views contain cost/usage data but have performance issues
+  when queried directly (secure view overhead)
+- Multiple SQL setup files exist with different approaches:
+  - SETUP_INSTRUCTIONS.sql (original ACCOUNT_USAGE approach)
+  - SETUP_INSTRUCTIONS_DYNAMIC_TABLES.sql (attempted Dynamic Tables - FAILED)
+  - SETUP_INSTRUCTIONS_V2_DT.sql (Materialized Tables with TASKs - VALIDATED)
+- Semantic views created for Cortex Analyst integration
+- Test environment has 0 rows in ORGANIZATION_USAGE (expected)
+
+================================================================================
+TARGET STATE (TO-BE)
+================================================================================
+
+ARCHITECTURE:
+  SNOWFLAKE.ORGANIZATION_USAGE views (14 views)
+      | (TASK-based refresh - daily at 6 AM UTC)
+      v
+  SNOWFLAKE_GOVERNANCE.MATERIALIZED.MT_* (14 pre-materialized tables)
+      | (Semantic View references)
+      v
+  SNOWFLAKE_GOVERNANCE.SEMANTIC.COST_MONITORING_ORGANIZATION_LEVEL
+      | (Cortex Agent tool - existing agent)
+      v
+  SNOWFLAKE_GOVERNANCE.SEMANTIC.FINOPS_AGENT (existing)
+      | (Cortex Analyst natural language queries)
+      v
+  End Users via Cortex Agent / Streamlit App
+
+PERFORMANCE BENEFITS:
+- Pre-materialized data eliminates repeated full scans of secure views
+- Clustering keys align with common query patterns (date + account)
+- Daily refresh balances freshness with cost efficiency
+
+================================================================================
+KEY DECISIONS MADE
+================================================================================
+
+1. [2026-01-27] Dynamic Tables CANNOT be used on ORGANIZATION_USAGE views
+   - Error: "002711 (42601): Error in secure object"
+   - Root cause: Dynamic Tables don't support secure views
+   - Decision: Use regular tables with TASK-based scheduled refresh
+
+2. [2026-01-27] Use stored procedures for refresh logic (not inline BEGIN/END)
+   - Snowflake CLI doesn't handle multi-statement blocks in task definitions
+   - Solution: CREATE PROCEDURE + TASK that calls CALL PROCEDURE()
+
+3. [2026-01-27] Semantic view YAML verified_queries removed
+   - verified_at field expects int64 timestamp, not date string
+   - Solution: Remove verified_queries section, add example queries as comments
+
+4. [2026-01-27] Cortex Agent DDL not available in test account
+   - Solution: Commented out agent creation, use Cortex Analyst directly
+
+5. [2026-01-28] SQL file delimiter fix
+   - Stored procedures require $$ delimiters (not single $)
+   - Fixed via sed replacement
+
+6. [2026-01-28] Semantic view name aligned with existing FINOPS_AGENT
+   - Changed from COST_MONITORING_ORGANIZATION_LEVEL_V2_DT to COST_MONITORING_ORGANIZATION_LEVEL
+   - Existing FINOPS_AGENT references this semantic view name
+   - No agent recreation needed - semantic view "CREATE OR REPLACE" updates it in place
+   - Changed initial warehouse from COMPUTE_WH to FINOPS_ANALYST_WH
+
+================================================================================
+DELIVERABLES CREATED
+================================================================================
+
+SQL FILES:
+- [x] SETUP_INSTRUCTIONS_V2_DT.sql (VALIDATED - Materialized Tables approach)
+      - 14 tables (MT_* prefix) with clustering
+      - 14 stored procedures (REFRESH_MT_*)
+      - 14 tasks (TASK_REFRESH_MT_*, daily at 6 AM UTC)
+      - 1 semantic view (COST_MONITORING_ORGANIZATION_LEVEL - replaces existing)
+      - FINOPS_REFRESH_WH warehouse (for refresh operations)
+      - FINOPS_ANALYST_WH warehouse (for queries - referenced in STEP 0)
+      - ACCOUNT_MAPPING table for business unit grouping
+      - Configured to work with existing FINOPS_AGENT
+
+- [x] GRANT_ACCESS_FINOPS.sql (access control)
+
+DOCUMENTATION:
+- [x] FINAL_REPORT_SEMANTIC_MODEL_MIGRATION.md
+- [x] SCHEMA_COMPARISON_ACCOUNT_VS_ORGANIZATION_USAGE.md
+- [x] VQR_ADAPTABILITY_ANALYSIS.md
+- [x] Proposal.md
+
+PRESENTATIONS:
+- [x] COMA_Cost_Usage_Analyst_Presentation.pptx
+- [x] COMA_Cost_Usage_Analyst_Presentation_Jan2026.pptx
+
+================================================================================
+SNOWFLAKE OBJECTS CREATED (VALIDATED)
+================================================================================
+
+DATABASE: SNOWFLAKE_GOVERNANCE
+
+SCHEMAS:
+- MATERIALIZED (tables, procedures, tasks)
+- SEMANTIC (semantic views)
+- STG (ACCOUNT_MAPPING table)
+
+WAREHOUSE:
+- FINOPS_REFRESH_WH (XSMALL, auto-suspend 60s) - for task refresh operations
+- FINOPS_ANALYST_WH - for analyst queries (referenced in STEP 0)
+
+TABLES (14):
+- MT_METERING_DAILY
+- MT_WAREHOUSE_METERING
+- MT_DATABASE_STORAGE
+- MT_STAGE_STORAGE
+- MT_STORAGE_DAILY
+- MT_DATA_TRANSFER
+- MT_REMAINING_BALANCE
+- MT_CONTRACT_ITEMS
+- MT_USAGE_CURRENCY
+- MT_RATE_SHEET
+- MT_ANOMALIES
+- MT_PIPE_USAGE
+- MT_REPLICATION
+- MT_REPLICATION_GROUP
+
+STORED PROCEDURES (14): REFRESH_MT_* (one per table)
+
+TASKS (14): TASK_REFRESH_MT_* (all RESUMED, 6 AM UTC daily)
+
+SEMANTIC VIEW:
+- COST_MONITORING_ORGANIZATION_LEVEL (replaces existing - used by FINOPS_AGENT)
+
+CORTEX AGENT:
+- FINOPS_AGENT (existing - will automatically use updated semantic view)
+
+================================================================================
+OPEN QUESTIONS
+================================================================================
+
+[ ] How will ACCOUNT_MAPPING table be populated with business unit mappings?
+[ ] What Streamlit app interface is needed for end users?
+[ ] Cross-region deployment considerations?
+[ ] Access control requirements beyond PUBLIC role?
+
+================================================================================
+NEXT STEPS
+================================================================================
+
+[x] Create Materialized Tables approach (Dynamic Tables failed)
+[x] Create stored procedures for refresh logic
+[x] Create tasks calling stored procedures
+[x] Resume all tasks
+[x] Create semantic view pointing to MT_* tables
+[x] Validate all objects in Snowflake
+[x] Update SQL file with validated changes
+[x] Fix $$ delimiter issue in SQL file
+
+[ ] Populate ACCOUNT_MAPPING table with business unit mappings
+[ ] Deploy to production environment (with actual ORGANIZATION_USAGE data)
+[ ] Test Cortex Analyst queries against semantic view
+[ ] Build Streamlit interface for end users
+[ ] Document user guide for Cortex Analyst usage
+[ ] Set up monitoring/alerting for task failures
+
+================================================================================
+CONNECTION DETAILS
+================================================================================
+
+Connection Name: MCP_KEYPAIR_COCO
+CLI Command: snow sql -c MCP_KEYPAIR_COCO -q "..."
+Current Role: ACCOUNTADMIN
+Account: VFB00249
+
+================================================================================
+SESSION HISTORY
+================================================================================
+
+================================================================================
+SESSION: 2026-01-27 - Dynamic Tables to Materialized Tables Migration
+================================================================================
+
+SUMMARY:
+Attempted to create Dynamic Tables over ORGANIZATION_USAGE views but discovered
+they cannot be created on secure views. Pivoted to Materialized Tables with
+TASK-based refresh approach. Created and validated all 14 tables, 14 stored
+procedures, 14 tasks, and semantic view.
+
+KEY OUTCOMES:
+- Discovered Dynamic Tables limitation with secure views
+- Successfully created alternative architecture using Materialized Tables
+- All 14 tables, procedures, tasks created and validated
+- Semantic view created with Cortex Analyst extension
+- Tasks resumed and running on daily schedule
+
+DECISIONS MADE:
+- Use Materialized Tables + TASKs instead of Dynamic Tables
+- Use stored procedures instead of inline BEGIN/END in tasks
+- Remove verified_queries from semantic view YAML
+- Comment out Cortex Agent (DDL not available)
+
+FILES CREATED/MODIFIED:
+- SETUP_INSTRUCTIONS_V2_DT.sql (complete rewrite from DT to MT approach)
+
+NEXT SESSION SHOULD:
+- Populate ACCOUNT_MAPPING with business unit data
+- Test Cortex Analyst with real queries
+- Plan production deployment
+
+================================================================================
+SESSION: 2026-01-28 - SQL File Audit and Validation
+================================================================================
+
+SUMMARY:
+Loaded AGENTS.md and RULES_INDEX.md for context. Audited SETUP_INSTRUCTIONS_V2_DT.sql
+and discovered inline BEGIN/END blocks in task definitions hadn't been fully
+converted to stored procedure calls. Updated file with proper stored procedures
+and task definitions. Fixed $$ delimiter issue. Re-validated all objects in Snowflake.
+
+KEY OUTCOMES:
+- Audited SQL file against AGENTS.md/RULES_INDEX.md standards
+- Fixed task definitions to use CALL statements instead of inline blocks
+- Fixed $$ delimiter formatting in stored procedures
+- All 14 stored procedures confirmed working
+- All 14 tasks confirmed RESUMED and SCHEDULED
+- Created MEMORY_LOG.txt for project continuity
+
+DECISIONS MADE:
+- Step numbering: STEP 4 = procedures, STEP 4.5 = tasks, STEP 4.6 = resume
+- Use fully qualified object names throughout SQL file
+
+FILES CREATED/MODIFIED:
+- SETUP_INSTRUCTIONS_V2_DT.sql (updated with proper stored procedures/tasks)
+- MEMORY_LOG.txt (created)
+
+NEXT SESSION SHOULD:
+- Populate ACCOUNT_MAPPING table
+- Deploy to production environment
+- Test Cortex Analyst queries
+
+================================================================================
+SESSION: 2026-01-28 - Production Deployment Preparation
+================================================================================
+
+SUMMARY:
+Updated SETUP_INSTRUCTIONS_V2_DT.sql for production deployment to align with
+existing FINOPS_AGENT configuration. Changed semantic view name to match what
+the agent expects, and updated warehouse reference for analyst queries.
+
+KEY OUTCOMES:
+- Semantic view renamed: COST_MONITORING_ORGANIZATION_LEVEL_V2_DT → COST_MONITORING_ORGANIZATION_LEVEL
+- Warehouse changed: COMPUTE_WH → FINOPS_ANALYST_WH (in STEP 0)
+- Agent references updated: FINOPS_AGENT_V2_DT → FINOPS_AGENT (existing)
+- Header comments and architecture diagram updated
+- STEP 7 updated to explain agent configuration (no recreation needed)
+
+DECISIONS MADE:
+- Use same semantic view name as existing agent expects
+- Agent will automatically use updated semantic view (CREATE OR REPLACE behavior)
+- No agent recreation or ALTER needed for deployment
+
+FILES MODIFIED:
+- SETUP_INSTRUCTIONS_V2_DT.sql (updated semantic view name, warehouse, comments)
+- MEMORY_LOG.txt (updated with new architecture and decisions)
+
+DEPLOYMENT NOTES:
+When deploying to production:
+1. Run SETUP_INSTRUCTIONS_V2_DT.sql in order
+2. FINOPS_AGENT will automatically use the new COST_MONITORING_ORGANIZATION_LEVEL semantic view
+3. The materialized tables (MT_*) will provide faster query performance
+4. Tasks will refresh data daily at 6 AM UTC
+
+================================================================================
+SESSION: 2026-01-28 - Semantic View & Agent Deployment (LATEST)
+================================================================================
+
+SUMMARY:
+Executed semantic view creation from SETUP_INSTRUCTIONS_V2_DT.sql. Encountered
+and resolved multiple YAML schema mismatches. Successfully created semantic view.
+Updated FINOPS_AGENT with correct CREATE AGENT syntax per official Snowflake docs.
+
+KEY OUTCOMES:
+- Semantic view COST_MONITORING_ORGANIZATION_LEVEL successfully created
+- Fixed ACCOUNT_MAPPING table reference (was pointing to non-existent MT_ACCOUNT_MAPPING)
+- Fixed ANOMALIES primary key (METRIC column doesn't exist, use ANOMALY_ID)
+- Added verified_queries back to semantic view (6 queries for Cortex Analyst)
+- Updated STEP 7 with correct CREATE AGENT syntax (not CREATE CORTEX AGENT)
+- FINOPS_AGENT code ready for deployment
+
+ISSUES ENCOUNTERED & FIXES:
+
+1. MT_ACCOUNT_MAPPING table doesn't exist
+   - Error: "Table 'SNOWFLAKE_GOVERNANCE.MATERIALIZED.MT_ACCOUNT_MAPPING' does not exist"
+   - Root cause: ACCOUNT_MAPPING lives in STG schema, not MATERIALIZED
+   - Fix: Changed base_table reference from MATERIALIZED.MT_ACCOUNT_MAPPING to STG.ACCOUNT_MAPPING
+
+2. Invalid METRIC column in ANOMALIES table
+   - Error: "invalid identifier 'METRIC'"
+   - Root cause: MT_ANOMALIES has ANOMALY_ID column, not METRIC
+   - Fix: Changed primary_key and dimension from METRIC to ANOMALY_ID
+
+3. CREATE CORTEX AGENT syntax error
+   - Error: "syntax error line 2246 at position 25 unexpected 'AGENT'"
+   - Root cause: Incorrect DDL syntax - should be CREATE AGENT (not CREATE CORTEX AGENT)
+   - Fix: Updated to correct syntax per docs.snowflake.com/en/sql-reference/sql/create-agent
+
+4. sample_questions field not recognized
+   - Error: "spec is invalid: unrecognized field sample_questions"
+   - Root cause: sample_questions must be nested under instructions:, not at root level
+   - Fix: Moved sample_questions under instructions: in YAML spec
+
+DECISIONS MADE:
+- verified_queries added back with Unix timestamps (int64) for verified_at field
+- CREATE AGENT uses YAML specification with models, orchestration, instructions, tools sections
+- Tool type for semantic view: "cortex_analyst_text_to_sql"
+- Tool resource key: semantic_view (not semantic_model)
+
+CORRECT AGENT SYNTAX (for reference):
+  CREATE OR REPLACE AGENT <name>
+      COMMENT = '...'
+      PROFILE = '{"display_name": "...", "color": "..."}'
+      FROM SPECIFICATION $$
+  models:
+    orchestration: claude-3-5-sonnet
+  orchestration:
+    budget:
+      seconds: 60
+      tokens: 16000
+  instructions:
+    response: "..."
+    orchestration: "..."
+    system: "..."
+    sample_questions:           <-- MUST be under instructions:
+      - question: "..."
+        answer: "..."
+  tools:
+    - tool_spec:
+        type: "cortex_analyst_text_to_sql"
+        name: "Analyst"
+        description: "..."
+  tool_resources:
+    Analyst:
+      semantic_view: "DB.SCHEMA.SEMANTIC_VIEW_NAME"
+  $$;
+
+FILES MODIFIED:
+- SETUP_INSTRUCTIONS_V2_DT.sql
+  - STEP 6: Semantic view YAML corrected (ACCOUNT_MAPPING, ANOMALIES fixes)
+  - STEP 7: Complete rewrite with correct CREATE AGENT syntax
+
+SNOWFLAKE OBJECTS VALIDATED:
+- Semantic view: SNOWFLAKE_GOVERNANCE.SEMANTIC.COST_MONITORING_ORGANIZATION_LEVEL (created)
+- Tables referenced: 13 MT_* tables + 1 STG.ACCOUNT_MAPPING
+- Relationships: 4 (all to ACCOUNT_MAPPING for business unit grouping)
+- Verified queries: 6
+- Cortex Analyst extension enabled: [CA]
+
+NEXT SESSION SHOULD:
+- Execute CREATE AGENT statement to deploy FINOPS_AGENT
+- Test agent with sample questions
+- Populate ACCOUNT_MAPPING with business unit data
+- Test end-to-end workflow with real queries
+
+================================================================================
+END OF MEMORY LOG
+================================================================================
+
+SUMMARY:
+Updated SETUP_INSTRUCTIONS_V2_DT.sql for production deployment to align with
+existing FINOPS_AGENT configuration. Changed semantic view name to match what
+the agent expects, and updated warehouse reference for analyst queries.
+
+KEY OUTCOMES:
+- Semantic view renamed: COST_MONITORING_ORGANIZATION_LEVEL_V2_DT → COST_MONITORING_ORGANIZATION_LEVEL
+- Warehouse changed: COMPUTE_WH → FINOPS_ANALYST_WH (in STEP 0)
+- Agent references updated: FINOPS_AGENT_V2_DT → FINOPS_AGENT (existing)
+- Header comments and architecture diagram updated
+- STEP 7 updated to explain agent configuration (no recreation needed)
+
+DECISIONS MADE:
+- Use same semantic view name as existing agent expects
+- Agent will automatically use updated semantic view (CREATE OR REPLACE behavior)
+- No agent recreation or ALTER needed for deployment
+
+FILES MODIFIED:
+- SETUP_INSTRUCTIONS_V2_DT.sql (updated semantic view name, warehouse, comments)
+- MEMORY_LOG.txt (updated with new architecture and decisions)
+
+DEPLOYMENT NOTES:
+When deploying to production:
+1. Run SETUP_INSTRUCTIONS_V2_DT.sql in order
+2. FINOPS_AGENT will automatically use the new COST_MONITORING_ORGANIZATION_LEVEL semantic view
+3. The materialized tables (MT_*) will provide faster query performance
+4. Tasks will refresh data daily at 6 AM UTC
+
+================================================================================
+SESSION: 2026-01-28 - Semantic View & Agent Deployment (LATEST)
+================================================================================
+
+SUMMARY:
+Executed semantic view creation from SETUP_INSTRUCTIONS_V2_DT.sql. Encountered
+and resolved multiple YAML schema mismatches. Successfully created semantic view.
+Updated FINOPS_AGENT with correct CREATE AGENT syntax per official Snowflake docs.
+
+KEY OUTCOMES:
+- Semantic view COST_MONITORING_ORGANIZATION_LEVEL successfully created
+- Fixed ACCOUNT_MAPPING table reference (was pointing to non-existent MT_ACCOUNT_MAPPING)
+- Fixed ANOMALIES primary key (METRIC column doesn't exist, use ANOMALY_ID)
+- Added verified_queries back to semantic view (6 queries for Cortex Analyst)
+- Updated STEP 7 with correct CREATE AGENT syntax (not CREATE CORTEX AGENT)
+- FINOPS_AGENT code ready for deployment
+
+ISSUES ENCOUNTERED & FIXES:
+
+1. MT_ACCOUNT_MAPPING table doesn't exist
+   - Error: "Table 'SNOWFLAKE_GOVERNANCE.MATERIALIZED.MT_ACCOUNT_MAPPING' does not exist"
+   - Root cause: ACCOUNT_MAPPING lives in STG schema, not MATERIALIZED
+   - Fix: Changed base_table reference from MATERIALIZED.MT_ACCOUNT_MAPPING to STG.ACCOUNT_MAPPING
+
+2. Invalid METRIC column in ANOMALIES table
+   - Error: "invalid identifier 'METRIC'"
+   - Root cause: MT_ANOMALIES has ANOMALY_ID column, not METRIC
+   - Fix: Changed primary_key and dimension from METRIC to ANOMALY_ID
+
+3. CREATE CORTEX AGENT syntax error
+   - Error: "syntax error line 2246 at position 25 unexpected 'AGENT'"
+   - Root cause: Incorrect DDL syntax - should be CREATE AGENT (not CREATE CORTEX AGENT)
+   - Fix: Updated to correct syntax per docs.snowflake.com/en/sql-reference/sql/create-agent
+
+4. sample_questions field not recognized
+   - Error: "spec is invalid: unrecognized field sample_questions"
+   - Root cause: sample_questions must be nested under instructions:, not at root level
+   - Fix: Moved sample_questions under instructions: in YAML spec
+
+DECISIONS MADE:
+- verified_queries added back with Unix timestamps (int64) for verified_at field
+- CREATE AGENT uses YAML specification with models, orchestration, instructions, tools sections
+- Tool type for semantic view: "cortex_analyst_text_to_sql"
+- Tool resource key: semantic_view (not semantic_model)
+
+CORRECT AGENT SYNTAX (for reference):
+```sql
+CREATE OR REPLACE AGENT <name>
+    COMMENT = '...'
+    PROFILE = '{"display_name": "...", "color": "..."}'
+    FROM SPECIFICATION $$
+models:
+  orchestration: claude-3-5-sonnet
+orchestration:
+  budget:
+    seconds: 60
+    tokens: 16000
+instructions:
+  response: "..."
+  orchestration: "..."
+  system: "..."
+  sample_questions:           <-- MUST be under instructions:
+    - question: "..."
+      answer: "..."
+tools:
+  - tool_spec:
+      type: "cortex_analyst_text_to_sql"
+      name: "Analyst"
+      description: "..."
+tool_resources:
+  Analyst:
+    semantic_view: "DB.SCHEMA.SEMANTIC_VIEW_NAME"
+$$;
+```
+
+FILES MODIFIED:
+- SETUP_INSTRUCTIONS_V2_DT.sql
+  - STEP 6: Semantic view YAML corrected (ACCOUNT_MAPPING, ANOMALIES fixes)
+  - STEP 7: Complete rewrite with correct CREATE AGENT syntax
+
+SNOWFLAKE OBJECTS VALIDATED:
+- Semantic view: SNOWFLAKE_GOVERNANCE.SEMANTIC.COST_MONITORING_ORGANIZATION_LEVEL ✓
+- Tables referenced: 13 MT_* tables + 1 STG.ACCOUNT_MAPPING ✓
+- Relationships: 4 (all to ACCOUNT_MAPPING for business unit grouping) ✓
+- Verified queries: 6 ✓
+- Cortex Analyst extension enabled: [CA] ✓
+
+NEXT SESSION SHOULD:
+- Execute CREATE AGENT statement to deploy FINOPS_AGENT
+- Test agent with sample questions
+- Populate ACCOUNT_MAPPING with business unit data
+- Test end-to-end workflow with real queries
+
+================================================================================
+SESSION: 2026-01-28 - Semantic View joinType Enum Fix
+================================================================================
+
+SUMMARY:
+Fixed semantic view YAML error preventing Snowflake Intelligence from running
+the semantic view. The error was "invalid value for enum field joinType".
+
+ERROR ENCOUNTERED:
+  "formatting error encountered in semantic model YAML: Error encountered while 
+  converting YAML to SemanticModel message: proto: (line 1:492): invalid value 
+  for enum field joinType: "left""
+
+ROOT CAUSE:
+The `join_type` field in the relationships section was using incorrect enum values.
+The Snowflake semantic model protobuf expects specific lowercase enum values:
+  - WRONG: `left`, `LEFT`, `Left`
+  - CORRECT: `left_outer`, `inner`, `right_outer`, `full_outer`
+
+Found the correct enum values in the Snowflake-Labs semantic-model-generator 
+protobuf specification at:
+  https://github.com/Snowflake-Labs/semantic-model-generator/blob/main/
+  semantic_model_generator/protos/semantic_model.proto
+
+Valid JoinType enum values (from protobuf):
+  - join_type_unknown = 0
+  - inner = 1
+  - left_outer = 2
+  - full_outer = 3 (deprecated)
+  - cross = 4 (deprecated)
+  - right_outer = 5 (deprecated)
+
+FIX APPLIED:
+Changed all 4 relationship definitions in SETUP_INSTRUCTIONS_V2_DT.sql:
+  - Line 2039: join_type: left → join_type: left_outer
+  - Line 2047: join_type: left → join_type: left_outer
+  - Line 2055: join_type: left → join_type: left_outer
+  - Line 2063: join_type: left → join_type: left_outer
+
+VALIDATION:
+- Semantic view recreated successfully via SYSTEM$CREATE_SEMANTIC_VIEW_FROM_YAML
+- Cortex Analyst query tested: "What is our total credit usage?"
+- Query generated valid SQL against MT_METERING_DAILY table
+- No joinType errors - semantic view now works in Snowflake Intelligence
+
+KEY LEARNING:
+Snowflake semantic view/model YAML uses protobuf-style lowercase enum values
+for join_type, NOT SQL-style uppercase (LEFT, INNER, etc.). Always use:
+  - `inner` (not INNER)
+  - `left_outer` (not LEFT or left)
+  - etc.
+
+FILES MODIFIED:
+- SETUP_INSTRUCTIONS_V2_DT.sql (4 join_type values fixed)
+- MEMORY_LOG.txt (this entry)
+
+NEXT SESSION SHOULD:
+- Execute CREATE AGENT statement to deploy FINOPS_AGENT
+- Test agent with sample questions in Snowflake Intelligence
+- Populate ACCOUNT_MAPPING with business unit data
+- Test end-to-end workflow with real queries
+
+================================================================================
+SESSION: 2026-01-28 - Semantic View Split for Performance Optimization
+================================================================================
+
+SUMMARY:
+Split the monolithic COST_MONITORING_ORGANIZATION_LEVEL semantic view (15 tables,
+~147 columns) into 3 focused semantic views to resolve Snowflake Intelligence
+performance issues. Created multi-tool agent configuration to route questions
+to the appropriate domain-specific view.
+
+PROBLEM:
+- Original semantic view had 15 tables and ~147 columns
+- Exceeded recommended limits (~10 tables, ~50 columns per view)
+- Caused agent performance issues (hanging, slow responses)
+- Loc Dao's guidance: "15 tables... 147 total columns... Ya that's a bit too big"
+
+SOLUTION:
+Created 3 focused semantic views split by use case/persona:
+
+1. SV_CREDIT_USAGE (~35 columns, 4 tables)
+   - Tables: MT_METERING_DAILY, MT_WAREHOUSE_METERING, MT_ANOMALIES, ACCOUNT_MAPPING
+   - Persona: Executives, FinOps managers
+   - Topics: Credits, warehouses, anomalies, trends, top spenders
+
+2. SV_BILLING_CONTRACTS (~40 columns, 5 tables)
+   - Tables: MT_RATE_SHEET, MT_REMAINING_BALANCE, MT_CONTRACT_ITEMS, MT_USAGE_IN_CURRENCY, ACCOUNT_MAPPING
+   - Persona: Finance teams, contract managers
+   - Topics: Rates, balances, commitments, USD spend, utilization
+
+3. SV_STORAGE_DATA_OPS (~45 columns, 7 tables)
+   - Tables: MT_STORAGE_DAILY, MT_DATA_TRANSFER, MT_AUTOMATIC_CLUSTERING, MT_MATERIALIZED_VIEW, MT_REPLICATION, MT_SEARCH_OPTIMIZATION, ACCOUNT_MAPPING
+   - Persona: Infrastructure teams, data engineers
+   - Topics: Storage, data transfer, clustering, MVs, replication
+
+MULTI-TOOL AGENT:
+Created FINOPS_AGENT_V2 with 3 Cortex Analyst tools:
+- CREDIT_USAGE_ANALYST → SV_CREDIT_USAGE
+- BILLING_CONTRACTS_ANALYST → SV_BILLING_CONTRACTS
+- STORAGE_DATA_OPS_ANALYST → SV_STORAGE_DATA_OPS
+
+Agent uses tool descriptions and instructions to select appropriate tool based
+on question domain. Each tool stays under recommended limits.
+
+FILES CREATED:
+- COMA_AI/semantic_views/SV_CREDIT_USAGE.sql (495 lines)
+- COMA_AI/semantic_views/SV_BILLING_CONTRACTS.sql (533 lines)
+- COMA_AI/semantic_views/SV_STORAGE_DATA_OPS.sql (737 lines)
+- COMA_AI/semantic_views/FINOPS_AGENT_MULTI_TOOL.sql (262 lines)
+
+KEY TECHNICAL DETAILS:
+- All semantic views use CALL SYSTEM$CREATE_SEMANTIC_VIEW_FROM_YAML
+- join_type uses correct enum: `left_outer` (not `left`)
+- verified_queries use Unix timestamps (int64) for verified_at field
+- ACCOUNT_MAPPING joins in all views for business unit attribution
+- Agent spec uses type: cortex_agents_service, version: "0.1.0"
+- Tool type: cortex_analyst_text_to_sql with semantic_view reference
+
+DEPLOYMENT ORDER:
+1. Run SV_CREDIT_USAGE.sql
+2. Run SV_BILLING_CONTRACTS.sql
+3. Run SV_STORAGE_DATA_OPS.sql
+4. Run FINOPS_AGENT_MULTI_TOOL.sql
+
+ROLLBACK:
+Original agent (FINOPS_AGENT) with monolithic semantic view remains available
+if needed.
+
+NEXT SESSION SHOULD:
+- Deploy and test all 3 semantic views
+- Deploy FINOPS_AGENT_V2
+- Test multi-tool selection with various question types
+- Compare performance vs original monolithic approach
+- Consider deprecating original FINOPS_AGENT after validation
+
+================================================================================
+SESSION: 2026-01-29 - Agent Feedback Analytics
+================================================================================
+
+SUMMARY:
+Created script to extract Cortex Agent feedback from Snowflake Intelligence.
+
+DATA SOURCE DISCOVERY:
+- SNOWFLAKE.LOCAL.AI_OBSERVABILITY_EVENTS direct table access DOES NOT WORK
+- Must use table function: SNOWFLAKE.LOCAL.GET_AI_OBSERVABILITY_EVENTS()
+- Feedback record type: EVENT with RECORD:"name" = 'CORTEX_AGENT_FEEDBACK'
+- VALUE fields use lowercase: `positive`, `feedback_message`, `entity_type`
+
+CORRECT QUERY SYNTAX (for FINOPS_AGENT_V2):
+```sql
+SELECT
+  TIMESTAMP,
+  RECORD:"name"::STRING                               AS EVENT_NAME,
+  VALUE:positive::BOOLEAN                             AS IS_POSITIVE,
+  VALUE:categories[0]::STRING                         AS CATEGORY,
+  VALUE:feedback_message::STRING                      AS FEEDBACK_TEXT,
+  RESOURCE_ATTRIBUTES:"snow.user.name"::STRING        AS USER_NAME,
+  RECORD_ATTRIBUTES:"snow.ai.observability.agent.name"::STRING AS AGENT_NAME
+FROM TABLE(
+  SNOWFLAKE.LOCAL.GET_AI_OBSERVABILITY_EVENTS(
+    'SNOWFLAKE_GOVERNANCE',   -- database where agent lives
+    'SEMANTIC',               -- schema for the agent
+    'FINOPS_AGENT_V2',        -- exact agent name
+    'CORTEX AGENT'            -- required literal for SI agents
+  )
+)
+WHERE RECORD:"name" = 'CORTEX_AGENT_FEEDBACK'
+ORDER BY TIMESTAMP DESC;
+```
+
+KEY LEARNING:
+- Cannot SELECT directly from SNOWFLAKE.LOCAL.AI_OBSERVABILITY_EVENTS
+- Must use GET_AI_OBSERVABILITY_EVENTS() table function with 4 parameters
+- Parameters: (DATABASE, SCHEMA, AGENT_NAME, 'CORTEX AGENT')
+
+SAMPLE FEEDBACK CAPTURED:
+- User: CCHAFFINS | Agent: FINOPS_AGENT_V2 | Sentiment: POSITIVE
+- Message: "I really liked this!!!! great answer!"
+
+================================================================================
+SESSION: 2026-02-05 - RBAC Script for V2 Multi-Tool Agent
+================================================================================
+
+SUMMARY:
+Created GRANT_ACCESS_FINOPS_V2.sql to grant PUBLIC role access to all V2 objects.
+
+FILE CREATED:
+- COMA_AI/GRANT_ACCESS_FINOPS_V2.sql (325 lines)
+
+GRANTS TO PUBLIC ROLE:
+- Database/Schema: SNOWFLAKE_GOVERNANCE (SEMANTIC, MATERIALIZED, STG schemas)
+- Warehouse: FINOPS_ANALYST_WH
+- Tables: All 14 MT_* tables + STG.ACCOUNT_MAPPING + FUTURE tables
+- Semantic Views: SV_CREDIT_USAGE, SV_BILLING_CONTRACTS, SV_STORAGE_DATA_OPS
+- Agent: FINOPS_AGENT_V2 (multi-tool)
+- Snowflake Intelligence: SNOWFLAKE_INTELLIGENCE_OBJECT_DEFAULT
+- Cortex Functions: SNOWFLAKE.CORTEX.COMPLETE
+
+DEPLOYMENT ORDER (complete V2 setup):
+1. SETUP_INSTRUCTIONS_V2_DT.sql → 2. SV_CREDIT_USAGE.sql → 3. SV_BILLING_CONTRACTS.sql
+4. SV_STORAGE_DATA_OPS.sql → 5. FINOPS_AGENT_MULTI_TOOL.sql → 6. GRANT_ACCESS_FINOPS_V2.sql
+
+================================================================================
+SESSION: 2026-02-11 - Trust Center Alert Resolution & PROD Directory Setup
+================================================================================
+
+SUMMARY:
+Resolved Trust Center alert for 14 tasks owned by ACCOUNTADMIN. Created dedicated
+FINOPS_TASK_OWNER role with minimal privileges. Consolidated all production SQL
+files into PROD/ directory and archived legacy files.
+
+TRUST CENTER ALERT:
+- Issue: 14 TASK_REFRESH_MT_* tasks owned by ACCOUNTADMIN (excessive privileges)
+- Alert: "ACCOUNTADMIN should not own tasks. Use custom role with minimal privileges."
+
+SOLUTION IMPLEMENTED:
+Created FINOPS_TASK_OWNER role (minimal privileges) to own tasks:
+```sql
+CREATE ROLE FINOPS_TASK_OWNER;
+GRANT USAGE ON DATABASE SNOWFLAKE_GOVERNANCE TO ROLE FINOPS_TASK_OWNER;
+GRANT USAGE ON SCHEMA SNOWFLAKE_GOVERNANCE.MATERIALIZED TO ROLE FINOPS_TASK_OWNER;
+GRANT USAGE ON WAREHOUSE FINOPS_REFRESH_WH TO ROLE FINOPS_TASK_OWNER;
+GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA SNOWFLAKE_GOVERNANCE.MATERIALIZED TO ROLE FINOPS_TASK_OWNER;
+GRANT OWNERSHIP ON ALL TASKS IN SCHEMA SNOWFLAKE_GOVERNANCE.MATERIALIZED 
+    TO ROLE FINOPS_TASK_OWNER COPY CURRENT GRANTS;
+```
+
+WHY THIS WORKS:
+- Stored procedures use EXECUTE AS OWNER (default)
+- Procedure owner (ACCOUNTADMIN) retains ORGANIZATION_USAGE access
+- Task owner only needs EXECUTE privilege + warehouse usage
+- Clean separation: task ownership vs data access
+
+PROD DIRECTORY STRUCTURE (USE THESE FILES ONLY):
+  COMA_AI/PROD/
+  ├── 1_SemanticViewBundleAndAgent.sql  -- Semantic views + agent creation
+  ├── 2_SETUP.sql                        -- Database, schemas, tables, tasks
+  ├── 3_FinOps Grant Access.sql          -- RBAC grants
+  ├── 4_SeedMappingTable.sql             -- Account mapping data
+  ├── 5_Snowflake_Intell_Feedback.sql    -- Feedback query
+  └── 6_TaskOwnershipSwap.sql            -- Trust Center fix (FINOPS_TASK_OWNER)
+
+DEPLOYMENT ORDER:
+  1 → 2 → 3 → 4 → 5 → 6
+
+ARCHIVED FILES (prefixed with ARCHIVE_):
+- Root: 10 SQL files archived (SETUP_INSTRUCTIONS*.sql, GRANT_ACCESS*.sql, etc.)
+- semantic_views/: 4 SQL files archived (SV_*.sql, FINOPS_AGENT_MULTI_TOOL.sql)
+
+KEY DECISIONS:
+1. Dedicated FINOPS_TASK_OWNER role (not reusing FINOPS_ANALYST)
+   - Cleaner separation of concerns
+   - Task ownership != analyst access
+   - Minimal attack surface
+
+2. PROD directory as single source of truth
+   - Numbered files for clear execution order
+   - All legacy files archived for reference
+
+NEXT STEPS:
+- [x] Deploy 6_TaskOwnershipSwap.sql to production
+- [ ] Re-run Trust Center audit to confirm compliance
+- [ ] Monitor task executions for 24 hours post-deployment
+
+================================================================================
+SESSION: 2026-02-12 - Cross-Account FinOps Data Sharing (RAP + Listings)
+================================================================================
+
+SUMMARY:
+Implemented cross-account data sharing using Row Access Policies with CURRENT_ACCOUNT().
+Provider (ORG) sees all data; consumers see only their mapped accounts via share.
+
+KEY INSIGHT: CURRENT_ACCOUNT() returns consumer's account locator when accessed via share.
+CURRENT_ROLE() and CURRENT_USER() return NULL for consumers (cannot be used for filtering).
+
+ACCOUNT CONFIGURATION:
+- Provider (ORG): GWB52646 (COMA-TSS_ORG) - sees all data
+- First Consumer (DOT): FMB97678 (MASSDOT_DOT_PROD)
+- DOT Data Visibility: MASSDOT_DOT_PROD, MASSDOT_DOT_NONPROD, MASSDOT_PREPROD
+  (All 3 DOT accounts map to GROUP_NAME='DOT' → single consumer sees all)
+
+FILES CREATED (PROD/ directory):
+├── 7_PrepareAccountMapping.sql  -- Adds CONSUMER_ACCOUNT column to STG.ACCOUNT_MAPPING
+├── 8_RowAccessPolicies.sql      -- RAP using CURRENT_ACCOUNT(), applies to 12 tables
+├── 9_CreateListing.sql          -- Creates FINOPS_ORG_SHARE, grants, adds DOT
+└── 10_ConsumerSetup.sql         -- Template for DOT to run in FMB97678
+
+ROW ACCESS POLICY LOGIC:
+  CURRENT_ACCOUNT() = 'GWB52646' (ORG sees all)
+  OR EXISTS (SELECT FROM ACCOUNT_MAPPING WHERE CONSUMER_ACCOUNT = CURRENT_ACCOUNT())
+
+TABLES WITH RAP (12): MT_METERING_DAILY, MT_WAREHOUSE_METERING, MT_DATABASE_STORAGE,
+  MT_STAGE_STORAGE, MT_STORAGE_DAILY, MT_DATA_TRANSFER, MT_ANOMALIES, MT_PIPE_USAGE,
+  MT_REPLICATION, MT_REPLICATION_GROUP, MT_RATE_SHEET, MT_USAGE_CURRENCY
+
+EXCLUDED FROM SHARE (2): MT_CONTRACT_ITEMS, MT_REMAINING_BALANCE (org-level, no ACCOUNT_NAME)
+
+SEMANTIC VIEWS SHARED: SV_CREDIT_USAGE, SV_STORAGE_DATA_OPS (via GRANT REFERENCES + SELECT)
+
+DEPLOYMENT ORDER: 7 → 8 → 9 → (DOT runs 10 in their account)
+
+NEXT STEPS:
+- [ ] Deploy 7-9 in ORG account (GWB52646)
+- [ ] Coordinate with DOT to run 10_ConsumerSetup.sql in FMB97678
+- [ ] Validate DOT sees only their 3 accounts' data
+- [ ] Uncomment other agencies when ready for rollout
+
+================================================================================
+SESSION: 2026-02-16 - Lisa Sync Call & Planning
+================================================================================
+
+SUMMARY:
+Synced with Lisa on COMA demo prep, onboarding doc plan, and EEA data sharing.
+
+KEY OUTCOMES:
+- Wednesday 10 AM demo confirmed: walkthrough of security (RAP) and centralized semantic model
+- Onboarding runbook: drafting Tue/Wed, Lisa review, deliver to Andy's team Wed/Thu
+- Verified query propagation (e.g., "top 3 warehouses last 2 weeks") still being researched
+- EEA data sharing meeting tomorrow 10 AM: two-phase approach (non-PII vs PII/sensitive)
+- Robbie meeting rescheduled to accommodate EEA; connecting Ravi re: MassGIS geospatial
+- Side items: Trust Center support (Sean), Snowflake docs extension (Randy), geospatial (Gabriella)
+
+NEXT STEPS:
+- [ ] Draft consolidated onboarding runbook (Tue/Wed)
+- [ ] Attend EEA data sharing meeting (Tue 10 AM) - best practices / rules of thumb
+- [ ] Wednesday demo: RAP security + centralized semantic model management
+- [ ] Complete verified query research (adding to semantic view YAML)
+- [ ] Connect with Robbie/Ravi on geospatial workflows
+- [ ] Update weekly status with all items
+
+================================================================================
+SESSION: 2026-02-18 - Deployment Diagram Created
+================================================================================
+
+Created visual HTML diagram for cross-account sharing deployment steps.
+FILE: COMA_AI/PROD/COMA_Deployment_Steps.html
+PURPOSE: Visual walkthrough of steps 7-10, data flow, RAP logic, what DOT gets.
+NOTE: SV_BILLING_CONTRACTS excluded from share (org-level contract data not needed by agencies).
+      Consumers get 2 of 3 semantic views: SV_CREDIT_USAGE, SV_STORAGE_DATA_OPS.
+
+================================================================================
+SESSION: 2026-02-23 - ACCOUNT_USAGE Integration Research
+================================================================================
+
+SUMMARY:
+Explored bundled Cortex Code skills (cost-management, data-governance) to understand
+how ACCOUNT_USAGE views could supplement our ORGANIZATION_USAGE semantic models.
+Goal: Add agency-specific detail (query-level costs, access history) that org-level
+views don't provide.
+
+RESEARCH APPROACH:
+- GitHub repos (snowflakedb/cortex-code-skills) returned 404 (private/internal)
+- Discovered equivalent content in bundled skills installed with Cortex Code CLI
+- Location: ~/.local/share/cortex/1.0.19+.../bundled_skills/
+
+KEY FINDINGS - COST-MANAGEMENT SKILL:
+- Uses routing table to direct queries to specialized reference files
+- Key insight: "Cost data lives in SNOWFLAKE.ACCOUNT_USAGE views"
+- QUERY_ATTRIBUTION_HISTORY: query-level cost attribution (credits per query)
+- ANOMALIES_DAILY: cost anomaly detection (pre-computed by Snowflake)
+- WAREHOUSE_METERING_HISTORY: warehouse-level detail (START_TIME, CREDITS_USED)
+- Parameterized hash grouping for query pattern analysis
+
+KEY FINDINGS - DATA-GOVERNANCE SKILL:
+- Embedded semantic model for ACCESS_HISTORY, QUERY_HISTORY, GRANTS_TO_ROLES
+- ACCESS_HISTORY: audit trail (who accessed what, when) - requires LATERAL FLATTEN
+- Custom instructions handle JSON columns (BASE_OBJECTS_ACCESSED, DIRECT_OBJECTS_ACCESSED)
+- Useful for compliance/security auditing beyond cost analysis
+
+ACCOUNT_USAGE VIEWS FOR POTENTIAL INTEGRATION:
+| View                        | Purpose                          | Scope         |
+|-----------------------------|----------------------------------|---------------|
+| QUERY_ATTRIBUTION_HISTORY   | Query-level cost attribution     | Per-account   |
+| ACCESS_HISTORY              | Who accessed what data           | Per-account   |
+| WAREHOUSE_METERING_HISTORY  | Warehouse compute detail         | Per-account   |
+| ANOMALIES_DAILY             | Cost anomalies (pre-computed)    | Per-account   |
+
+INTEGRATION OPTIONS:
+
+Option A: HYBRID (Recommended)
+- Add new semantic view SV_QUERY_COSTS using QUERY_ATTRIBUTION_HISTORY
+- Joins to existing MT tables for account/warehouse context
+- Enables: "What queries cost the most for DOT last week?"
+- Minimal disruption to existing ORGANIZATION_USAGE architecture
+
+Option B: ADD MATERIALIZED TABLES
+- Create MT_QUERY_ATTRIBUTION, MT_ACCESS_HISTORY in MATERIALIZED schema
+- Add TASK-based refresh (like existing MT_* tables)
+- More aligned with current architecture but requires per-account setup
+- Complexity: ACCOUNT_USAGE is per-account, not cross-account
+
+Option C: REFERENCE SKILL QUERIES DIRECTLY
+- Point users to bundled skill queries for ad-hoc analysis
+- No new semantic views; leverage existing Cortex Code skills
+- Fastest to implement but less integrated experience
+
+RECOMMENDED APPROACH:
+Start with Option A (Hybrid) - create SV_QUERY_COSTS semantic view:
+1. Direct query against SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY
+2. Join to MT_WAREHOUSE_METERING for context (warehouse names, tags)
+3. Expose via FINOPS_AGENT_V2 as additional tool
+4. Row Access Policy: agency sees only their account's queries
+
+NEXT STEPS (for continuation):
+- [ ] Decide on integration approach (A/B/C)
+- [ ] Draft SV_QUERY_COSTS.sql semantic view definition
+- [ ] Add ACCESS_HISTORY integration for governance use cases
+- [ ] Test cross-account visibility with existing RAP pattern
+- [ ] Update FINOPS_AGENT_V2 tool routing for new capabilities
+
+================================================================================
+END OF MEMORY LOG
+================================================================================
