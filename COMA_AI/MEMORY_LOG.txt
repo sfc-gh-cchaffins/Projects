@@ -1,3 +1,4 @@
+--- File: COMA_AI/MEMORY_LOG.txt ---
 ================================================================================
 COMA_AI PROJECT MEMORY LOG
 ================================================================================
@@ -266,9 +267,9 @@ existing FINOPS_AGENT configuration. Changed semantic view name to match what
 the agent expects, and updated warehouse reference for analyst queries.
 
 KEY OUTCOMES:
-- Semantic view renamed: COST_MONITORING_ORGANIZATION_LEVEL_V2_DT → COST_MONITORING_ORGANIZATION_LEVEL
-- Warehouse changed: COMPUTE_WH → FINOPS_ANALYST_WH (in STEP 0)
-- Agent references updated: FINOPS_AGENT_V2_DT → FINOPS_AGENT (existing)
+- Semantic view renamed: COST_MONITORING_ORGANIZATION_LEVEL_V2_DT -> COST_MONITORING_ORGANIZATION_LEVEL
+- Warehouse changed: COMPUTE_WH -> FINOPS_ANALYST_WH (in STEP 0)
+- Agent references updated: FINOPS_AGENT_V2_DT -> FINOPS_AGENT (existing)
 - Header comments and architecture diagram updated
 - STEP 7 updated to explain agent configuration (no recreation needed)
 
@@ -389,9 +390,9 @@ existing FINOPS_AGENT configuration. Changed semantic view name to match what
 the agent expects, and updated warehouse reference for analyst queries.
 
 KEY OUTCOMES:
-- Semantic view renamed: COST_MONITORING_ORGANIZATION_LEVEL_V2_DT → COST_MONITORING_ORGANIZATION_LEVEL
-- Warehouse changed: COMPUTE_WH → FINOPS_ANALYST_WH (in STEP 0)
-- Agent references updated: FINOPS_AGENT_V2_DT → FINOPS_AGENT (existing)
+- Semantic view renamed: COST_MONITORING_ORGANIZATION_LEVEL_V2_DT -> COST_MONITORING_ORGANIZATION_LEVEL
+- Warehouse changed: COMPUTE_WH -> FINOPS_ANALYST_WH (in STEP 0)
+- Agent references updated: FINOPS_AGENT_V2_DT -> FINOPS_AGENT (existing)
 - Header comments and architecture diagram updated
 - STEP 7 updated to explain agent configuration (no recreation needed)
 
@@ -492,11 +493,11 @@ FILES MODIFIED:
   - STEP 7: Complete rewrite with correct CREATE AGENT syntax
 
 SNOWFLAKE OBJECTS VALIDATED:
-- Semantic view: SNOWFLAKE_GOVERNANCE.SEMANTIC.COST_MONITORING_ORGANIZATION_LEVEL ✓
-- Tables referenced: 13 MT_* tables + 1 STG.ACCOUNT_MAPPING ✓
-- Relationships: 4 (all to ACCOUNT_MAPPING for business unit grouping) ✓
-- Verified queries: 6 ✓
-- Cortex Analyst extension enabled: [CA] ✓
+- Semantic view: SNOWFLAKE_GOVERNANCE.SEMANTIC.COST_MONITORING_ORGANIZATION_LEVEL (created)
+- Tables referenced: 13 MT_* tables + 1 STG.ACCOUNT_MAPPING
+- Relationships: 4 (all to ACCOUNT_MAPPING for business unit grouping)
+- Verified queries: 6
+- Cortex Analyst extension enabled: [CA]
 
 NEXT SESSION SHOULD:
 - Execute CREATE AGENT statement to deploy FINOPS_AGENT
@@ -538,10 +539,10 @@ Valid JoinType enum values (from protobuf):
 
 FIX APPLIED:
 Changed all 4 relationship definitions in SETUP_INSTRUCTIONS_V2_DT.sql:
-  - Line 2039: join_type: left → join_type: left_outer
-  - Line 2047: join_type: left → join_type: left_outer
-  - Line 2055: join_type: left → join_type: left_outer
-  - Line 2063: join_type: left → join_type: left_outer
+  - Line 2039: join_type: left -> join_type: left_outer
+  - Line 2047: join_type: left -> join_type: left_outer
+  - Line 2055: join_type: left -> join_type: left_outer
+  - Line 2063: join_type: left -> join_type: left_outer
 
 VALIDATION:
 - Semantic view recreated successfully via SYSTEM$CREATE_SEMANTIC_VIEW_FROM_YAML
@@ -602,9 +603,9 @@ Created 3 focused semantic views split by use case/persona:
 
 MULTI-TOOL AGENT:
 Created FINOPS_AGENT_V2 with 3 Cortex Analyst tools:
-- CREDIT_USAGE_ANALYST → SV_CREDIT_USAGE
-- BILLING_CONTRACTS_ANALYST → SV_BILLING_CONTRACTS
-- STORAGE_DATA_OPS_ANALYST → SV_STORAGE_DATA_OPS
+- CREDIT_USAGE_ANALYST -> SV_CREDIT_USAGE
+- BILLING_CONTRACTS_ANALYST -> SV_BILLING_CONTRACTS
+- STORAGE_DATA_OPS_ANALYST -> SV_STORAGE_DATA_OPS
 
 Agent uses tool descriptions and instructions to select appropriate tool based
 on question domain. Each tool stays under recommended limits.
@@ -704,8 +705,8 @@ GRANTS TO PUBLIC ROLE:
 - Cortex Functions: SNOWFLAKE.CORTEX.COMPLETE
 
 DEPLOYMENT ORDER (complete V2 setup):
-1. SETUP_INSTRUCTIONS_V2_DT.sql → 2. SV_CREDIT_USAGE.sql → 3. SV_BILLING_CONTRACTS.sql
-4. SV_STORAGE_DATA_OPS.sql → 5. FINOPS_AGENT_MULTI_TOOL.sql → 6. GRANT_ACCESS_FINOPS_V2.sql
+1. SETUP_INSTRUCTIONS_V2_DT.sql -> 2. SV_CREDIT_USAGE.sql -> 3. SV_BILLING_CONTRACTS.sql
+4. SV_STORAGE_DATA_OPS.sql -> 5. FINOPS_AGENT_MULTI_TOOL.sql -> 6. GRANT_ACCESS_FINOPS_V2.sql
 
 ================================================================================
 SESSION: 2026-02-11 - Trust Center Alert Resolution & PROD Directory Setup
@@ -740,15 +741,15 @@ WHY THIS WORKS:
 
 PROD DIRECTORY STRUCTURE (USE THESE FILES ONLY):
   COMA_AI/PROD/
-  ├── 1_SemanticViewBundleAndAgent.sql  -- Semantic views + agent creation
-  ├── 2_SETUP.sql                        -- Database, schemas, tables, tasks
-  ├── 3_FinOps Grant Access.sql          -- RBAC grants
-  ├── 4_SeedMappingTable.sql             -- Account mapping data
-  ├── 5_Snowflake_Intell_Feedback.sql    -- Feedback query
-  └── 6_TaskOwnershipSwap.sql            -- Trust Center fix (FINOPS_TASK_OWNER)
+  |- 1_SemanticViewBundleAndAgent.sql  -- Semantic views + agent creation
+  |- 2_SETUP.sql                        -- Database, schemas, tables, tasks
+  |- 3_FinOps Grant Access.sql          -- RBAC grants
+  |- 4_SeedMappingTable.sql             -- Account mapping data
+  |- 5_Snowflake_Intell_Feedback.sql    -- Feedback query
+  +- 6_TaskOwnershipSwap.sql            -- Trust Center fix (FINOPS_TASK_OWNER)
 
 DEPLOYMENT ORDER:
-  1 → 2 → 3 → 4 → 5 → 6
+  1 -> 2 -> 3 -> 4 -> 5 -> 6
 
 ARCHIVED FILES (prefixed with ARCHIVE_):
 - Root: 10 SQL files archived (SETUP_INSTRUCTIONS*.sql, GRANT_ACCESS*.sql, etc.)
@@ -784,13 +785,13 @@ ACCOUNT CONFIGURATION:
 - Provider (ORG): GWB52646 (COMA-TSS_ORG) - sees all data
 - First Consumer (DOT): FMB97678 (MASSDOT_DOT_PROD)
 - DOT Data Visibility: MASSDOT_DOT_PROD, MASSDOT_DOT_NONPROD, MASSDOT_PREPROD
-  (All 3 DOT accounts map to GROUP_NAME='DOT' → single consumer sees all)
+  (All 3 DOT accounts map to GROUP_NAME='DOT' -> single consumer sees all)
 
 FILES CREATED (PROD/ directory):
-├── 7_PrepareAccountMapping.sql  -- Adds CONSUMER_ACCOUNT column to STG.ACCOUNT_MAPPING
-├── 8_RowAccessPolicies.sql      -- RAP using CURRENT_ACCOUNT(), applies to 12 tables
-├── 9_CreateListing.sql          -- Creates FINOPS_ORG_SHARE, grants, adds DOT
-└── 10_ConsumerSetup.sql         -- Template for DOT to run in FMB97678
+|- 7_PrepareAccountMapping.sql  -- Adds CONSUMER_ACCOUNT column to STG.ACCOUNT_MAPPING
+|- 8_RowAccessPolicies.sql      -- RAP using CURRENT_ACCOUNT(), applies to 12 tables
+|- 9_CreateListing.sql          -- Creates FINOPS_ORG_SHARE, grants, adds DOT
++- 10_ConsumerSetup.sql         -- Template for DOT to run in FMB97678
 
 ROW ACCESS POLICY LOGIC:
   CURRENT_ACCOUNT() = 'GWB52646' (ORG sees all)
@@ -804,7 +805,7 @@ EXCLUDED FROM SHARE (2): MT_CONTRACT_ITEMS, MT_REMAINING_BALANCE (org-level, no 
 
 SEMANTIC VIEWS SHARED: SV_CREDIT_USAGE, SV_STORAGE_DATA_OPS (via GRANT REFERENCES + SELECT)
 
-DEPLOYMENT ORDER: 7 → 8 → 9 → (DOT runs 10 in their account)
+DEPLOYMENT ORDER: 7 -> 8 -> 9 -> (DOT runs 10 in their account)
 
 NEXT STEPS:
 - [ ] Deploy 7-9 in ORG account (GWB52646)
